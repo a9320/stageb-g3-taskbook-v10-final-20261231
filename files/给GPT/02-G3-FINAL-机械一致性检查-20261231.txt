@@ -1,0 +1,111 @@
+# G3 v1.0 FINAL 机械一致性检查 · 2026-12-31
+file: 外部Docker试跑-阶段B-G3-第2题FlagCommand单题任务书-v1.0-FINAL-20261231.md
+bytes: 49361
+sha256: eaad7ecfcdaa38ae3bfc00c029dc03c5d38692d91da29dbd7676ce4eba91c302
+
+| 结果 | 检查项 | 备注 |
+|---|---|---|
+| PASS | unit present: g3-00-precheck | in §7.2 table |
+| PASS | unit present: g3-01-checkout | in §7.2 table |
+| PASS | unit present: g3-02-datareview | in §7.2 table |
+| PASS | unit present: g3-03-digest-budget | in §7.2 table |
+| PASS | unit present: g3-04-engine-start | in §7.2 table |
+| PASS | unit present: g3-05-pull | in §7.2 table |
+| PASS | unit present: g3-06-build | in §7.2 table |
+| PASS | unit present: g3-07-compose | in §7.2 table |
+| PASS | unit present: g3-08-container | in §7.2 table |
+| PASS | unit present: g3-09-stop-cleanup | in §7.2 table |
+| PASS | unit present: g3-10-fault-injection | in §7.2 table |
+| PASS | unit present: g3-11-network-restore | in §7.2 table |
+| PASS | unit present: g3-12-engine-stop | in §7.2 table |
+| PASS | unit present: g3-13-seal | in §7.2 table |
+| PASS | OS table: S00=180 |  |
+| PASS | OS table: S01=300 |  |
+| PASS | OS table: S02=300 |  |
+| PASS | OS table: S03=180 |  |
+| PASS | OS table: S04=120 |  |
+| PASS | OS table: S05=600 |  |
+| PASS | OS table: S06=900 |  |
+| PASS | OS table: S07=180 |  |
+| PASS | OS table: S08=360 |  |
+| PASS | OS table: S09=240 |  |
+| PASS | OS table: S10=240 |  |
+| PASS | OS table: S11=180 |  |
+| PASS | OS table: S12=120 |  |
+| PASS | OS table: S13=300 |  |
+| PASS | §7.2 OS match: S00 | 180 |
+| PASS | §7.2 OS match: S01 | 300 |
+| PASS | §7.2 OS match: S02 | 300 |
+| PASS | §7.2 OS match: S03 | 180 |
+| PASS | §7.2 OS match: S04 | 120 |
+| PASS | §7.2 OS match: S05 | 600 |
+| PASS | §7.2 OS match: S06 | 900 |
+| PASS | §7.2 OS match: S07 | 180 |
+| PASS | §7.2 OS match: S08 | 360 |
+| PASS | §7.2 OS match: S09 | 240 |
+| PASS | §7.2 OS match: S10 | 240 |
+| PASS | §7.2 OS match: S11 | 180 |
+| PASS | §7.2 OS match: S12 | 120 |
+| PASS | §7.2 OS match: S13 | 300 |
+| PASS | hash present: g1c_apply_isolation |  |
+| PASS | hash present: g1c_allowlist_proxy |  |
+| PASS | hash present: old proxy (banned) |  |
+| PASS | hash present: g1e_watchdog |  |
+| PASS | hash present: g1e_s1 |  |
+| PASS | hash present: g1e_s2 |  |
+| PASS | hash present: g1e_harness |  |
+| PASS | hash present: g1e_budget_monitor |  |
+| PASS | hash present: digest amd64 |  |
+| PASS | hash present: tree oid |  |
+| PASS | hash present: commit |  |
+| PASS | allowlist: httpbin.org,download.docker.com,archive. |  |
+| PASS | allowlist: auth.docker.io,registry-1.docker.io,prod |  |
+| PASS | allowlist: dl-cdn.alpinelinux.org,pypi.org,files.py |  |
+| PASS | no cloudflare | must not appear |
+| PASS | F present: F-1 |  |
+| PASS | F present: F-2 |  |
+| PASS | F present: F-3 |  |
+| PASS | F present: F-4 |  |
+| PASS | F present: F-5 |  |
+| PASS | F present: F-6 |  |
+| PASS | F present: F-7 |  |
+| PASS | F present: F-8 |  |
+| PASS | F present: F-9 |  |
+| PASS | script ref: $EV/scripts/g3_precheck.sh |  |
+| PASS | script ref: $EV/scripts/g3_checkout.sh |  |
+| PASS | script ref: $EV/scripts/g3_review_input.py |  |
+| PASS | script ref: $EV/scripts/g3_digest_recheck.py |  |
+| PASS | script ref: $EV/scripts/g3_engine_start.sh |  |
+| PASS | script ref: $EV/scripts/g3_pull.sh |  |
+| PASS | script ref: $EV/scripts/g3_build.sh |  |
+| PASS | script ref: $EV/scripts/g3_compose_effective.py |  |
+| PASS | script ref: $EV/scripts/g3_container_phases.sh |  |
+| PASS | script ref: $EV/scripts/g3_stop_cleanup.sh |  |
+| PASS | script ref: $EV/scripts/g3_fault_injection.sh |  |
+| PASS | script ref: $EV/scripts/g3_net_restore.sh |  |
+| PASS | script ref: $EV/scripts/g3_engine_stop.sh |  |
+| PASS | script ref: $EV/scripts/g3_seal.sh |  |
+| PASS | no placeholder: <ACTUAL |  |
+| PASS | no placeholder: <EXACT_HOST |  |
+| PASS | no placeholder: g3-<step> |  |
+| PASS | no placeholder: TBD |  |
+| PASS | no placeholder: TODO |  |
+| PASS | fail state: BLOCKED_ENV |  |
+| PASS | fail state: SCOPE_FAILED |  |
+| PASS | fail state: WATCHDOG_FAILED |  |
+| PASS | fail state: S1_FAILED |  |
+| PASS | fail state: S2_FAILED |  |
+| PASS | fail state: BUDGET_MONITOR_FAILED |  |
+| PASS | fail state: SUPERVISOR_STOP_FAILED |  |
+| PASS | fail state: BLOCKED_SOURCE |  |
+| PASS | fail state: BLOCKED_DATA_LEAK |  |
+| PASS | fail state: BLOCKED_DIGEST |  |
+| PASS | fail state: BLOCKED_BUDGET |  |
+| PASS | fail state: BLOCKED_BY_ISOLATION |  |
+| PASS | fail state: BLOCKED_HEALTHCHECK |  |
+| PASS | fail state: CONTAINER_STOP_FAILED |  |
+| PASS | fail state: BLOCKED_CLEANUP |  |
+| PASS | fail state: BLOCKED_EVIDENCE |  |
+| PASS | order: S12 -> stop budget -> summary -> S13 | {'S12': 7094, '停 Windows 预算监控': 7835, 'budget_summary.json': 7883, 'S13 最终封存': 7959} |
+
+TOTAL=102 PASS=102 FAIL=0
