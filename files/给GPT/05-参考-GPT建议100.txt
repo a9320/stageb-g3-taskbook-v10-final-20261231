@@ -1,0 +1,221 @@
+我已经读取了仓库中的完整复核报告、说明文件、WSL 实测证据和包清单。重点不是只看你整理的九条摘要，而是逐项检查了 §一的 17 项核对、§二的 F-1～F-9，以及 §三的 S00～S13 执行命令设计。
+我的总体裁定是：
+G3 v0.2 一致性复核
+接受
+F-1～F-9 修订方向
+原则上接受
+v0.2 → FINAL
+有条件冻结
+G3 实际执行
+NOT AUTHORIZED
+有三个地方我不建议照搬 ZCode 的原文：F-1 的单调时钟实现、F-3 的 BuildKit host 网络授权、F-6/F-9 的最终封存顺序。这些需要在 FINAL 中写得比当前清单更严谨。
+一、17 项一致性复核：接受
+ACCEPTED
+我接受这次 17 项复核作为 v0.2 的一致性审查结果。
+其中有几个重要事实值得单独确认：
+Windows 侧 g1c_allowlist_proxy.py 确实应以验收版 abfaea7a…bb516 为准，不能再引用旧版。
+--allow 是逗号分隔参数，FINAL 应给出完整的实际 allowlist，而不是留下模糊占位符。
+watchdog、S1、S2 的命令行参数和 cgroup 路径已得到源码核对。
+WSL 可以读取 Windows 侧预算状态文件，mtime 与 JSON 内的 ts 对齐，实测 PASS。
+Docker daemon 和 BuildKit 的代理问题确实是原 v0.2 没有充分覆盖的执行环境问题。
+预算监控与 Engine 停止的先后关系确实需要调整。
+有一个审查口径需要保留：
+17 项一致性核对通过，不等于 17 项所涉及的运行行为全部经过实际执行验证。
+尤其是故障注入、BuildKit 网络行为、Docker daemon 对账等，仍然有设计核对与未来执行验证的区别。
+二、F-1～F-9 逐项裁定
+F-1：watchdog deadline 公式
+采纳，但必须修正实现
+我接受新公式：
+\[ WD=OS-(now_{\text{mono}}-t_{\text{scope-start}})-1s \]
+理由是 scope 的硬性 RuntimeMaxSec 从 scope 建立开始计时，而 watchdog 的计时起点更晚。固定使用 OS−2s 无法可靠补偿两者之间的时间差。
+但 ZCode 给出的 shell 示例还存在一个问题：
+systemd-run ... &
+T_SCOPE=$(date +%s.%N)
+这里的时间戳是在启动命令之后取得的，而且 date 使用墙上时钟，不是单调时钟。
+FINAL 必须这样修正：
+在调用 systemd-run 之前，用 time.monotonic_ns() 记录 t_scope_start。
+调用 systemd-run，等待 launcher 和 cgroup 就绪。
+在启动 watchdog 之前，再用 time.monotonic_ns() 记录 now_mono。
+使用纳秒差计算 WD，保留小数秒，不允许向上取整扩大期限。
+WD < 5s 时直接中止该步骤，记录 BLOCKED_ENV，不启动业务操作。
+记录 OS / t_scope_start / now_mono / WD / watchdog 实际启动时间。
+这里的 1 秒是额外安全余量，不能省略。
+F-2：dockerd systemd drop-in 代理
+采纳，列为强制前置条件
+这是本次最重要的修订之一。
+docker pull 是 daemon 发起的网络请求，不能依赖 CLI 进程的代理环境变量。因此，G3 必须在 Docker Engine 启动之前完成 daemon 代理配置。
+FINAL 应采用：
+文件：
+/etc/systemd/system/docker.service.d/10-g3-proxy.conf
+内容：
+[Service]
+Environment="HTTP_PROXY=http://127.0.0.1:18080"
+Environment="HTTPS_PROXY=http://127.0.0.1:18080"
+Environment="NO_PROXY=localhost,127.0.0.1"
+随后：
+systemctl daemon-reload
+但我要求再补充四项保护：
+写入之前检查该文件是否已经存在；不得覆盖既有配置。
+保存 G1 基线、原文件状态、写入后的完整内容及 SHA-256。
+Engine 启动后，使用 systemctl show docker.service -p Environment 验证代理环境确实生效。
+结束时仅删除本次创建的文件，执行 daemon-reload，核对恢复结果与 G1 基线一致。
+如果目标文件在 G3 开始前已经存在，且不能安全证明其归属和恢复方式，则 BLOCKED_ENV，不能直接覆盖。
+另外，drop-in 只负责给 dockerd 配置代理，不得因此修改原有网络隔离、默认路由或策略路由规则。
+F-3：BuildKit 构建期代理可达性
+有条件采纳，禁止直接按原命令执行
+我认可 ZCode 对网络拓扑的判断：
+默认 bridge 网络无法直接访问 WSL 主机的 127.0.0.1:18080。
+使用 host 网络可以让构建阶段访问主机 loopback 代理。
+但不能因此允许构建容器直接访问外网。
+这里还发现一个需要补充的 Docker 官方限制：
+BuildKit 的 network.host 属于受保护的 entitlement。
+不仅构建请求需要授权，BuildKit daemon 本身也必须允许该 entitlement。官方文档明确要求两侧授权。
+Docker Docs+2
+因此，ZCode 原来的：
+docker build --network=host ...
+不能直接作为最终冻结命令。
+我裁定：
+可以保留方案 A：host 网络 + 显式 HTTP(S) 代理。
+使用 docker buildx build 明确表达构建授权，例如：
+docker buildx build \
+  --network=host \
+  --allow network.host \
+  --build-arg HTTP_PROXY=http://127.0.0.1:18080 \
+  --build-arg HTTPS_PROXY=http://127.0.0.1:18080 \
+  --build-arg NO_PROXY=localhost,127.0.0.1 \
+  ...
+必须先只读检查当前 BuildKit builder 的实际配置，确认 daemon 端是否已经允许 network.host。
+如果 daemon 未允许，不得自行修改 BuildKit daemon 配置来开放 entitlement。
+如果执行时 BuildKit 拒绝 host 网络，立即 BLOCKED_ENV，停止构建并申请重新审查。
+这里的授权范围仅限 S06 构建阶段的 RUN 网络，不适用于最终题目服务容器。
+还有一点必须写入 FINAL：host 网络并不自动等于代理强制。必须通过实际代理日志、直连负向验证和网络隔离证据确认构建阶段的访问边界。不能只凭命令行存在 HTTP_PROXY 就宣称外联受控。
+F-4：block-file 单路径与处置
+采纳
+我同意每个 Step 使用唯一的：
+07-supervision/<step>/block.status
+S1、S2 共用该路径。
+处置规则：
+Step 启动前存在旧文件：立即 fail-closed，不得自动删除。
+Step 正常结束：文件必须不存在。
+出现 STOPPED: 或 BLOCKED_ENV:：停止后续步骤。
+故障注入产生阻断：必须先完成真实恢复、退出状态核验，再按恢复协议解除阻断。
+另补一条：S1/S2 写入共享文件时必须采用原子创建或原子替换机制，避免两个监督进程相互覆盖错误原因。首次故障原因应被保留，不能被后续事件覆盖。
+F-5：监督组件退出等待 15 秒
+采纳
+每个 Step 结束后：
+等待 watchdog、S1、S2 实际退出。
+最长等待 15 秒。
+检查 OP_EMPTY、S1_OP_EMPTY、S2_OP_EMPTY。
+记录 PID、进程启动时间、退出状态和日志事件。
+超过 15 秒仍未退出：
+SUPERVISOR_STOP_FAILED
+必须停止后续工作，不允许自动清理进程后假装正常结束。
+F-6：终态顺序
+采纳调整后的方案
+我支持将 Engine stop 移到最终 seal 之前。
+原因很直接：如果预算监控已经停止，之后才停止 Docker Engine，那么 Engine 停止过程就不在预算采样覆盖范围内。
+但我建议进一步解决 F-9 的冲突，不采用 ZCode 当前提出的「先 seal，再停预算，再补 summary」。
+F-7：文字修正
+采纳
+包括：
+删除 §7.1 重复目录行。
+所有包含空格、中文的路径必须正确引用。
+完整写出各阶段 allowlist。
+明确 Git、Registry、Build、G1 恢复阶段各自的代理配置。
+删除无法直接执行的占位命令。
+F-8：Step 00 也纳入 scope
+采纳
+我支持将 S00 纳入监督范围。
+预检、隔离重应用、drop-in 配置、Engine 启动、Engine 停止等 WSL 内操作，都必须有明确的执行边界。
+不过要区分：
+业务步骤及其 WSL 内执行脚本：在对应 scope 内。
+watchdog、S1、S2 的启动和屏障编排：按监督架构定义，在 scope 外。
+Windows 侧预算监控和 Windows 宿主测试：由 Windows 编排器执行，单独记录 PID、时间和结果。
+不能把监督器自身的启动误写成受它自己监督的操作。
+F-9：budget_summary 放置
+采纳，调整顺序
+这里我给出明确裁定：
+budget_summary 必须在最终 MANIFEST 和 ZIP 封存之前生成。
+否则就会出现一个不合理的情况：最终报告声称证据已经封存，但预算摘要又在封存完成后产生，导致需要额外补件。
+因此，预算监控停止后生成摘要，再统一执行最终封存。
+三、FINAL 必须采用的终态顺序
+这是我建议 ZCode 直接采用的最终顺序：
+G3 最终收尾流程
+S09：容器清理
+停止容器、核验 exited、清理本次资源。
+S11：网络隔离恢复
+恢复 G1 allowlist，完成五项复验。
+S12：Docker Engine 停止
+停止 Docker/containerd，恢复 masked 状态，删除 G3 drop-in，daemon-reload，核验基线。
+停止 Windows 预算监控
+记录停止时间、最后一次采样、进程退出状态。
+预算摘要生成
+从 budget_samples.jsonl 生成 budget_summary.json，记录生成时间、输入文件 SHA-256 和统计口径。
+S13：最终封存
+最终泄漏扫描、MANIFEST、ZIP、ZIP 成员扫描、最终报告。
+最终证据闭环
+这样有三个好处：
+Docker Engine 停止过程仍处于预算监控覆盖期间。
+预算摘要包含最后一次有效采样。
+budget_summary.json 可以直接进入最终 MANIFEST 和 ZIP，不需要封存后补件。
+FINAL 必须同步修改 S13 的实际职责，不能只改 §6.5 的文字而保留旧脚本顺序。
+四、对 S00–S13 执行命令清单的额外审查
+我认可 ZCode 已经把执行命令具体化的方向，但不建议把当前 §三原封不动复制到 FINAL。
+还有三处实现细节需要处理：
+1. S06 的代理环境变量展开
+例如：
+env HTTP_PROXY=http://127.0.0.1:18080 \
+  HTTPS_PROXY=$HTTP_PROXY ...
+同一条命令中的 $HTTP_PROXY 会在 env 执行之前由当前 shell 展开，不能假定它已经取得前一个赋值。
+FINAL 应直接给 HTTP_PROXY 和 HTTPS_PROXY 使用相同的明确字面值，或者先独立 export，再调用构建命令。
+2. BuildKit host 网络的本机访问范围
+host 网络不只是让构建容器看见代理。它还可能访问 WSL 主机上其他监听的服务。
+因此 S06 前必须记录：
+ss -lntup 监听端口清单。
+相关服务的绑定地址和用途。
+构建期间的网络隔离状态。
+构建结束后的监听状态对比。
+只有确认本机服务暴露范围可接受，并且网络隔离和代理强制效果经过验证，才能允许这个例外。不能简单写成「构建容器只看得到 127.0.0.1 代理」。
+3. S12 的 drop-in 恢复
+S12 应分别记录：
+Engine 停止前的 Environment。
+Engine 停止结果。
+masked 状态。
+G3 drop-in 删除前 SHA-256。
+删除后的文件状态。
+daemon-reload 结果。
+与 G1 基线的对比。
+这样才能证明不是仅仅执行了删除命令，而是真正恢复了原环境。
+五、最终冻结裁定
+允许进入 FINAL 编制
+我的正式意见是：
+接受 17 项一致性复核；F-1～F-9 按上述裁定修订；允许 ZCode 将 G3 v0.2 推进到 v1.0-FINAL 编制阶段。
+但这是有条件冻结，不是对当前 v0.2 原文直接冻结。
+ZCode 下一步按以下要求执行：
+落实 F-1～F-9 的全部裁定。
+修正 F-3 的 BuildKit entitlement、host 网络暴露范围和网络验证要求。
+修正 F-1 的单调时钟计算实现。
+统一 S00–S13、§6.5 和预算摘要的实际执行顺序。
+检查所有命令是否能直接执行，清除占位符、变量展开错误和相互矛盾的步骤。
+生成正式任务书：
+外部Docker试跑-阶段B-G3-第2题FlagCommand单题任务书-v1.0-FINAL-20261231.md
+对 FINAL 文件计算 SHA-256，给出文件大小、哈希和版本来源。
+生成单独的 G3 执行授权文本草案。
+我建议 FINAL 发布前，再由 ZCode 做一次机械式检查：所有步骤编号、unit 名、路径、命令参数、allowlist、OS、WD、证据目录、失败状态和恢复动作必须相互对应。
+六、授权边界：必须保持不变
+G3 任务书
+可进入 FINAL 编制
+G3 实际执行授权
+NOT AUTHORIZED
+不启动 Docker Engine。
+不拉取或构建镜像。
+不启动题目容器。
+不运行 Agent。
+不调用模型。
+不进行实际 Flag Command 任务。
+只有你之后单独明确授权，才可以启动 G3。
+最后，我想特别强调一个技术判断：
+这次复核的价值不只是补上了 Docker 代理配置。它实际上把 G3 从一个「能够尝试运行题目」的任务书，推进成了一个考虑 daemon 生命周期、BuildKit 网络权限、监督进程退出、预算覆盖和证据封存的可审计执行方案。
+这正是我们一直坚持的工程标准。
+我的裁定已经明确：让 ZCode 按本次意见生成 FINAL 和哈希，暂不授权执行。
+参考：G3 完整复核报告 · Docker Buildx 网络授权文档。
